@@ -1,0 +1,326 @@
+<!doctype html>
+<html lang="pt-pt" class="h-full">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Memória Pro - Solo & Online</title>
+    <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;700;800&display=swap" rel="stylesheet">
+    <script src="https://www.gstatic.com/firebasejs/9.1.3/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.1.3/firebase-database-compat.js"></script>
+    <style>
+        body {
+            font-family: 'Nunito', sans-serif;
+            background: #f8fafc;
+            margin: 0;
+            overflow-x: hidden;
+        }
+
+        .card-container {
+            perspective: 1000px;
+            cursor: pointer;
+            height: 110px;
+        }
+
+        .card-inner {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            transition: transform 0.6s;
+            transform-style: preserve-3d;
+        }
+
+        .card-flipped .card-inner {
+            transform: rotateY(180deg);
+        }
+
+        .card-front,
+        .card-back {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            backface-visibility: hidden;
+            border-radius: 16px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+        }
+
+        .card-front {
+            transform: rotateY(180deg);
+            background: #ffffff;
+            border: 2px solid #a855f7;
+            font-size: 2.5rem;
+        }
+
+        .card-back {
+            background: linear-gradient(135deg, #6366f1, #a855f7);
+            color: white;
+            font-size: 1.8rem;
+            font-weight: bold;
+        }
+
+        .active-turn {
+            border: 4px solid #22c55e !important;
+            transform: scale(1.05);
+        }
+    </style>
+</head>
+
+<body class="min-h-screen flex flex-col">
+
+    <div id="menu" class="flex-grow flex flex-col items-center justify-center p-6 text-center">
+        <div class="bg-white p-8 rounded-3xl shadow-2xl max-w-sm w-full border border-purple-100">
+            <div class="text-5xl mb-4">🧠</div>
+            <h1 class="text-4xl font-extrabold text-gray-800 mb-6">Memória</h1>
+
+            <div class="space-y-4">
+                <div class="p-4 bg-purple-50 rounded-2xl border-2 border-purple-100">
+                    <p class="text-sm font-bold text-purple-600 mb-2 uppercase">Modo Sozinho</p>
+                    <div class="grid grid-cols-3 gap-2 mb-3">
+                        <button onclick="setDifficulty('Fácil')"
+                            class="bg-white border p-1 rounded-lg text-xs font-bold">🌱 Fácil</button>
+                        <button onclick="setDifficulty('Médio')"
+                            class="bg-purple-600 text-white p-1 rounded-lg text-xs font-bold">⚡ Médio</button>
+                        <button onclick="setDifficulty('Difícil')"
+                            class="bg-white border p-1 rounded-lg text-xs font-bold">🔥 Difícil</button>
+                    </div>
+                    <button onclick="startSolo()"
+                        class="w-full py-3 bg-purple-600 text-white rounded-xl font-bold">JOGAR SOLO</button>
+                </div>
+
+                <div class="text-gray-400 font-bold">OU</div>
+
+                <div class="p-4 bg-green-50 rounded-2xl border-2 border-green-100">
+                    <p class="text-sm font-bold text-green-600 mb-2 uppercase">Modo Online</p>
+                    <button onclick="createOnline()"
+                        class="w-full py-2 bg-green-500 text-white rounded-xl font-bold mb-2">CRIAR MESA</button>
+                    <div class="flex gap-2">
+                        <input id="room-code" type="text" placeholder="Código"
+                            class="w-1/2 p-2 border rounded-xl text-center uppercase font-bold">
+                        <button onclick="joinOnline()"
+                            class="w-1/2 bg-gray-800 text-white rounded-xl font-bold">ENTRAR</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="app" class="hidden flex-grow container mx-auto px-4 py-4 max-w-3xl">
+        <div class="flex justify-between items-center mb-6 bg-white p-4 rounded-2xl shadow-sm border border-purple-50">
+            <button onclick="location.reload()" class="text-gray-400 font-bold">🔙 Sair</button>
+            <div id="stats-solo" class="flex gap-6 font-black text-purple-700">
+                <div class="text-center">
+                    <p class="text-[10px] opacity-50 uppercase">Tempo</p><span id="timer">0</span>
+                </div>
+                <div class="text-center">
+                    <p class="text-[10px] opacity-50 uppercase">Cliques</p><span id="moves-count">0</span>
+                </div>
+            </div>
+            <div id="stats-multi" class="hidden flex gap-4 font-black">
+                <div id="p1-box" class="p-2 rounded-lg border-2">P1: <span id="p1-score">0</span></div>
+                <div id="p2-box" class="p-2 rounded-lg border-2">P2: <span id="p2-score">0</span></div>
+            </div>
+            <div id="difficulty-display"
+                class="px-3 py-1 bg-purple-100 text-purple-700 rounded-lg text-xs font-black uppercase">Solo</div>
+        </div>
+
+        <div id="game-board" class="grid grid-cols-3 sm:grid-cols-4 gap-3 mb-8"></div>
+    </div>
+
+    <audio id="sound-flip" src="https://actions.google.com/sounds/v1/cartoon/wood_plank_flicks.ogg"></audio>
+    <audio id="sound-wow" src="https://actions.google.com/sounds/v1/cartoon/success_musical_fanfare.ogg"></audio>
+    <audio id="sound-laugh" src="https://actions.google.com/sounds/v1/cartoon/muffled_laugh.ogg"></audio>
+
+    <script>
+        // --- CONFIGURAÇÃO ---
+        const emojis = ['🚀', '💡', '🎯', '🌟', '🔥', '💪', '⭐', '🎊', '🎨', '🏆', '🌈', '🎭'];
+        let cards = [], flippedCards = [], matchedPairs = 0, moves = 0, canFlip = true;
+        let timerInterval = null, elapsedTime = 0, totalPairs = 8;
+        let isMultiplayer = false;
+
+        let roomId = "";            // ID da sala online
+        let myPlayerIndex = 0;      // 1 = criador, 2 = jogador que entrou
+        let currentTurn = 1;        // Quem tem a vez (1 ou 2)
+
+        // --- FIREBASE CONFIG (VERSÃO CORRIGIDA) ---
+        const firebaseConfig = {
+            apiKey: "AIzaSyC9j1BuXinlmjP_W-7GAJwt0azuhaydmm8",
+            authDomain: "coffee-spark-ai-barista.firebaseapp.com",
+            databaseURL: "https://coffee-spark-ai-barista-c97ea-default-rtdb.europe-west1.firebasedatabase.app",
+            projectId: "coffee-spark-ai-barista",
+            storageBucket: "coffee-spark-ai-barista.appspot.com",
+            messagingSenderId: "678018600742",
+            appId: "1:678018600742:web:93a7dcda79b112c8fcfbe7",
+            measurementId: "G-0BYRWWSBV6"
+        };
+        firebase.initializeApp(firebaseConfig);
+        const db = firebase.database();
+        console.log("Firebase inicializado com sucesso!");
+
+        // --- FUNÇÕES SOLO ---
+        function setDifficulty(level) {
+            totalPairs = level === 'Fácil' ? 6 : (level === 'Médio' ? 8 : 12);
+            document.querySelectorAll('#menu button').forEach(b => b.classList.remove('bg-purple-600', 'text-white'));
+        }
+
+        function startSolo() {
+            isMultiplayer = false;
+            myPlayerIndex = 0;
+            roomId = ""; // Limpa qualquer ID de sala
+            document.getElementById('menu').style.display = 'none';
+            document.getElementById('app').classList.remove('hidden');
+            document.getElementById('stats-solo').classList.remove('hidden'); // Garante que o tempo aparece
+            document.getElementById('stats-multi').classList.add('hidden'); // Garante que o P1/P2 some
+            initGame();
+        }
+
+        function initGame() {
+            const cardPairs = shuffleArray([...emojis].slice(0, totalPairs).flatMap(e => [e, e]));
+            cards = cardPairs.map((emoji, i) => ({ id: i, emoji, isFlipped: false, isMatched: false }));
+            matchedPairs = 0; moves = 0; flippedCards = []; canFlip = true; elapsedTime = 0;
+            clearInterval(timerInterval);
+            if (!isMultiplayer) {
+                timerInterval = setInterval(() => { elapsedTime++; document.getElementById('timer').textContent = elapsedTime; }, 1000);
+            }
+            renderBoard();
+        }
+
+        function shuffleArray(a) { return a.sort(() => Math.random() - 0.5); }
+        function renderBoard() {
+            const board = document.getElementById('game-board');
+            board.innerHTML = cards.map(card => `
+            <div class="card-container" data-id="${card.id}" onclick="flipCard(${card.id})">
+                <div class="card-inner">
+                    <div class="card-back">?</div>
+                    <div class="card-front">${card.emoji}</div>
+                </div>
+            </div>
+        `).join('');
+        }
+
+        function flipCard(id) {
+            if (!canFlip) return;
+            const card = cards[id];
+            if (card.isFlipped || card.isMatched || flippedCards.length >= 2) return;
+            card.isFlipped = true;
+            flippedCards.push(card);
+            document.getElementById('sound-flip').play();
+            document.querySelector(`[data-id="${id}"]`).classList.add('card-flipped');
+            if (isMultiplayer) {
+                // Envia o estado da carta para o Firebase
+                db.ref('rooms/' + roomId + '/flipped/' + id).set({
+                    emoji: card.emoji,
+                    player: myPlayerIndex,
+                    timestamp: Date.now()
+                });
+            }
+            if (flippedCards.length === 2) {
+                moves++;
+                if (!isMultiplayer) document.getElementById('moves-count').textContent = moves;
+                checkMatch();
+            }
+        }
+
+        function checkMatch() {
+            canFlip = false;
+            const [c1, c2] = flippedCards;
+            if (c1.emoji === c2.emoji) {
+                setTimeout(() => {
+                    document.getElementById('sound-wow').play();
+                    c1.isMatched = true; c2.isMatched = true;
+                    matchedPairs++; flippedCards = []; canFlip = true;
+                    if (matchedPairs === totalPairs) alert("Vitória!");
+                }, 400);
+            } else {
+                setTimeout(() => {
+                    document.getElementById('sound-laugh').play();
+                    c1.isFlipped = false; c2.isFlipped = false;
+                    document.querySelector(`[data-id="${c1.id}"]`).classList.remove('card-flipped');
+                    document.querySelector(`[data-id="${c2.id}"]`).classList.remove('card-flipped');
+                    flippedCards = []; canFlip = true;
+                }, 1000);
+            }
+        }
+        // --- LÓGICA ONLINE COM DIFICULDADE ---
+        function createOnline() {
+            // Pega o código da sala
+            roomId = Math.random().toString(36).substring(2, 6).toUpperCase();
+
+            // Usa a dificuldade que já está selecionada no menu (totalPairs)
+            // Se totalPairs for 6 = Fácil, 8 = Médio, 12 = Difícil
+            const cardData = shuffleArray([...emojis].slice(0, totalPairs).flatMap(e => [e, e]));
+
+            db.ref('rooms/' + roomId).set({
+                cards: cardData,
+                dificuldade: totalPairs, // Guarda o tamanho do jogo no servidor
+                players: { p1: 0, p2: 0 },
+                status: "waiting"
+            }).then(() => {
+                document.getElementById('room-code').value = roomId;
+                alert("Mesa " + roomId + " criada com dificuldade: " +
+                    (totalPairs === 6 ? 'Fácil' : totalPairs === 8 ? 'Médio' : 'Difícil'));
+
+                myPlayerIndex = 1;
+
+                // Atualiza status da sala para "waiting"
+                db.ref('rooms/' + roomId).update({ status: "waiting" });
+
+                // Espera o segundo jogador entrar
+                alert("Esperando outro jogador entrar...");
+
+                // Ouve mudanças na sala
+                db.ref('rooms/' + roomId).on('value', snap => {
+                    const data = snap.val();
+                    if (data.players.p2 === 1 && data.status === "ready") {
+                        // Quando o segundo jogador entrar, inicia o jogo
+                        startGameView(data.cards, totalPairs);
+                    }
+                });
+            });
+        }
+
+        function joinOnline() {
+            const code = document.getElementById('room-code').value.toUpperCase();
+            if (!code) return alert("Insere o código!");
+
+            db.ref('rooms/' + code).once('value', snap => {
+                if (snap.exists()) {
+                    roomId = code;
+                    myPlayerIndex = 2;
+                    const data = snap.val();
+
+                    // Ajusta o total de pares baseado no que o Criador escolheu
+                    totalPairs = data.dificuldade;
+
+                    startGameView(data.cards, data.dificuldade);
+                } else {
+                    alert("Sala não encontrada!");
+                }
+            });
+        }
+
+        function startGameView(cardList, diff) {
+            isMultiplayer = true;
+            totalPairs = diff; // Sincroniza a dificuldade entre os dois
+
+            // Transforma a lista de emojis em objetos de cartas
+            cards = cardList.map((emoji, i) => ({ id: i, emoji, isFlipped: false, isMatched: false }));
+
+            // Muda o ecrã
+            document.getElementById('menu').style.display = 'none';
+            document.getElementById('app').classList.remove('hidden');
+
+            // Atualiza o texto da dificuldade no topo
+            const diffText = diff === 6 ? 'Fácil' : diff === 8 ? 'Médio' : 'Difícil';
+            document.getElementById('difficulty-display').innerText = "ONLINE (" + diffText + "): " + roomId;
+
+            renderBoard();
+        }
+
+    </script>
+</body>
+
+</html>
